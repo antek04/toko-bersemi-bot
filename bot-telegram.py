@@ -17,7 +17,8 @@ Harga = Harga Pasar -15% (Nov 2026)
 - Aplikasi Kasir Bisnis: Pasar Rp8.000.000 -> Jual Rp6.800.000
 - Paket Lengkap UMKM: Pasar Rp5.000.000 -> Jual Rp4.250.000
 """
-import os, logging
+import os, logging, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from dotenv import load_dotenv
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes, ConversationHandler
@@ -104,7 +105,22 @@ async def konfirmasi(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"Terima kasih kak! Pesanan diterima. Total *{rp(total)}*, DP 50% *{rp(total//2)}*.\nKami hubungi untuk briefing & pembayaran DP ya.", parse_mode="Markdown", reply_markup=menu_keyboard()); return ConversationHandler.END
 async def kembali_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query; await q.answer(); await q.edit_message_text("Pilih menu:", reply_markup=menu_keyboard())
+
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"Toko Bersemi bot OK")
+    def log_message(self, *args):
+        pass
+
+def start_health_server():
+    port = int(os.getenv("PORT", "10000"))
+    HTTPServer(("0.0.0.0", port), HealthHandler).serve_forever()
+
 def main():
+    threading.Thread(target=start_health_server, daemon=True).start()
     app = Application.builder().token(TOKEN).build()
     conv = ConversationHandler(entry_points=[CallbackQueryHandler(checkout, pattern="^checkout$")], states={NAMA: [MessageHandler(filters.TEXT & ~filters.COMMAND, terima_nama)], DETAIL: [MessageHandler(filters.TEXT & ~filters.COMMAND, terima_detail)], KONFIRMASI: [MessageHandler(filters.TEXT & ~filters.COMMAND, konfirmasi)]}, fallbacks=[])
     app.add_handler(CommandHandler("start", start)); app.add_handler(CallbackQueryHandler(katalog, pattern="^katalog$")); app.add_handler(CallbackQueryHandler(harga, pattern="^harga$")); app.add_handler(CallbackQueryHandler(tambah, pattern="^add_")); app.add_handler(CallbackQueryHandler(lihat_keranjang, pattern="^keranjang$")); app.add_handler(CallbackQueryHandler(kembali_menu, pattern="^menu$")); app.add_handler(conv)
